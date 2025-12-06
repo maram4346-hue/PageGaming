@@ -1,0 +1,89 @@
+<!-- admin.html -->
+<!doctype html>
+<html lang="ar">
+<head>
+
+
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+  <script src="firebaseConfig.js"></script>
+  <script src="admin.js"></script>
+
+
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin - Add comment</title>
+  <link rel="stylesheet" href="Gamingstyle.css">
+</head>
+<body>
+  <div class="container">
+    <div class="glass">
+      <h3>Add a new game</h3>
+      <div class="form-row">
+        <input id="title" class="input" placeholder="Title (مثال: GTA V)"/>
+        <input id="year" class="input" placeholder="Year"/>
+        <input id="genre" class="input" placeholder="Genre"/>
+      </div>
+      <div style="margin-top:10px">
+        <textarea id="description" class="input" rows="4" placeholder="Description"></textarea>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+        <input id="coverFile" type="file" accept="image/*"/>
+        <button id="uploadBtn" class="btn primary">رفع الصورة و حفظ اللعبة</button>
+      </div>
+      <div style="margin-top:10px">
+        <label><input id="useCustomId" type="checkbox"/> استخدم معرف مخصص (slug)</label>
+        <input id="customId" class="input" placeholder="مثال: gta-v" style="margin-top:8px;display:none"/>
+      </div>
+      <div id="status" style="margin-top:10px;opacity:0.9"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { db, storage } from './firebase.js';
+    import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+    import { collection, addDoc, serverTimestamp, setDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const uploadBtn = document.getElementById('uploadBtn');
+    const coverFile = document.getElementById('coverFile');
+    const status = document.getElementById('status');
+    const useCustom = document.getElementById('useCustomId');
+    const customIdInput = document.getElementById('customId');
+
+    useCustom.addEventListener('change', ()=> {
+      customIdInput.style.display = useCustom.checked ? 'block' : 'none';
+    });
+
+    uploadBtn.addEventListener('click', async ()=>{
+      const title = document.getElementById('title').value.trim();
+      const year = Number(document.getElementById('year').value);
+      const genre = document.getElementById('genre').value.trim();
+      const description = document.getElementById('description').value.trim();
+      if(!title){ alert('أدخل اسم اللعبة'); return; }
+      if(!coverFile.files[0]){ alert('اختر صورة'); return; }
+
+      status.textContent = 'Uploading image...';
+      const file = coverFile.files[0];
+      const storageRef = ref(storage, `covers/${Date.now()}_${file.name}`);
+      await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(storageRef);
+
+      status.textContent = 'Saving game...';
+
+      // create doc: auto id or custom
+      if(useCustom.checked && customIdInput.value.trim()){
+        const id = customIdInput.value.trim();
+        await setDoc(doc(db, 'games', id), {
+          title, year, genre, description, cover: url, createdAt: serverTimestamp()
+        });
+        status.textContent = 'Saved with custom id: ' + id;
+      } else {
+        await addDoc(collection(db,'games'), { title, year, genre, description, cover: url, createdAt: serverTimestamp() });
+        status.textContent = 'Saved with auto-id';
+      }
+    });
+  </script>
+</body>
+</html>

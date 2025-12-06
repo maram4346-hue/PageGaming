@@ -1,0 +1,112 @@
+<!-- game.html -->
+<!doctype html>
+
+<html lang="ar">
+<head>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="firebaseConfig.js"></script>
+  <script src="game.js"></script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Game Details</title>
+  <link rel="stylesheet" href="Gamingstyle.css">
+</head>
+<body>
+  <div class="container">
+    <div id="gameBox" class="glass" style="padding:16px"></div>
+
+    <div id="reviewsBox" class="glass" style="margin-top:18px;padding:12px">
+      <h3>Player experiences</h3>
+      <div id="reviewsList" style="margin-top:12px"></div>
+
+      <h4 style="margin-top:12px">Add your experience</h4>
+      <div style="margin-top:8px">
+        <input id="username" class="input" placeholder="الاسم (اختياري)"/>
+        <textarea id="comment" class="input" rows="4" placeholder="اكتب تجربتك..."></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input id="rating" type="number" min="1" max="5" class="input" style="width:120px" placeholder="التقييم (1-5)"/>
+          <button id="sendReview" class="btn primary">send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { db } from './firebase.js';
+    import { doc, getDoc, collection, addDoc, query, where, getDocs, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    // read url param id
+    const params = new URLSearchParams(location.search);
+    const gameId = params.get('id');
+
+    const gameBox = document.getElementById('gameBox');
+    const reviewsList = document.getElementById('reviewsList');
+
+    async function loadGame(){
+      const dref = doc(db, 'games', gameId);
+      const d = await getDoc(dref);
+      if(!d.exists()){ gameBox.innerHTML = '<p>Game not found</p>'; return; }
+      const g = d.data();
+      gameBox.innerHTML = `
+        <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+          <div style="width:320px;flex:0 0 320px">
+            <div style="height:220px;background-image:url('${g.cover||''}');background-size:cover;background-position:center;border-radius:10px"></div>
+          </div>
+          <div style="flex:1">
+            <h2>${g.title} <small style="opacity:0.7">(${g.year || ''})</small></h2>
+            <p style="opacity:0.9">${g.description || ''}</p>
+            <div style="margin-top:12px"><button class="btn ghost" onclick="location.href='index.html'"> return </button></div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadReviews(){
+      reviewsList.innerHTML = '<p>جاري التحميل...</p>';
+      const q = query(collection(db, 'reviews'), where('gameId','==', gameId), orderBy('createdAt','desc'));
+      const snap = await getDocs(q);
+      if(snap.empty){ reviewsList.innerHTML = '<p>لا توجد تجارب بعد. كن أول من يشارك!</p>'; return; }
+      reviewsList.innerHTML = '';
+      snap.forEach(doc=>{
+        const r = doc.data();
+        const div = document.createElement('div');
+        div.className = 'glass';
+        div.style.padding='10px';
+        div.style.marginBottom='8px';
+        div.innerHTML = `<strong>${r.username || 'مستخدم'}</strong> — <span style="opacity:0.8">${r.rating||''}/5</span>
+          <p style="margin-top:6px">${r.comment}</p>
+          <small style="opacity:0.6">${r.createdAt ? new Date(r.createdAt.seconds*1000).toLocaleString() : ''}</small>
+        `;
+        reviewsList.appendChild(div);
+      });
+    }
+
+    document.getElementById('sendReview').addEventListener('click', async ()=>{
+      const username = document.getElementById('username').value || 'مستخدم';
+      const comment = document.getElementById('comment').value.trim();
+      const rating = Number(document.getElementById('rating').value) || 0;
+      if(!comment){ alert('اكتب تجربتك'); return; }
+
+      await addDoc(collection(db, 'reviews'), {
+        gameId,
+        username,
+        comment,
+        rating,
+        createdAt: serverTimestamp()
+      });
+
+      document.getElementById('comment').value='';
+      document.getElementById('rating').value='';
+      loadReviews();
+    });
+
+    // init
+    if(!gameId){ document.body.innerHTML = '<div style="padding:30px">No game id provided</div>'; }
+    else { loadGame(); loadReviews(); }
+  </script>
+
+</body>
+
+</html>
